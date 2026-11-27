@@ -1,0 +1,125 @@
+spring:
+  application:
+    name: asistente-service
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:asistente}${DB_R2DBC_OPTIONS:}
+    username: ${DB_USER:asistente}
+    password: ${DB_PASSWORD:asistente}
+    pool:
+      initial-size: 2
+      max-size: 10
+  flyway:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:asistente}${DB_JDBC_OPTIONS:}
+    user: ${DB_USER:asistente}
+    password: ${DB_PASSWORD:asistente}
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+      timeout: 2s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: asistente-service
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    properties:
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS:}
+  ai:
+    azure:
+      openai:
+        # Credenciales SOLO por entorno (nunca commiteadas)
+        api-key: ${AZURE_OPENAI_API_KEY:}
+        endpoint: ${AZURE_OPENAI_ENDPOINT:}
+        chat:
+          options:
+            deployment-name: ${AZURE_OPENAI_CHAT_DEPLOYMENT:gpt-4.1-mini}
+            temperature: 0.0
+            max-tokens: 600
+        embedding:
+          options:
+            deployment-name: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT:text-embedding-3-small}
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8082}
+  shutdown: graceful
+
+asistente:
+  rag:
+    maximo-fragmentos: 4
+    similitud-minima: ${ASISTENTE_SIMILITUD_MINIMA:0.50}
+    longitud-minima: 5
+    longitud-maxima: 500
+  llm:
+    timeout-chat: 20s
+    timeout-embeddings: 10s
+  corpus:
+    ubicacion: ${ASISTENTE_CORPUS:classpath:protocolos/corpus.json}
+  consumidor:
+    topic: ${TRIAGE_TOPIC_EVENTOS:triaje.eventos}
+    grupo: ${ASISTENTE_GRUPO_KAFKA:asistente-service}
+    habilitado: true
+  vista:
+    prefijo: urgencias
+  seguridad:
+    api-keys: ${ASISTENTE_API_KEYS:}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      llm:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 4
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 15s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          - com.vidacruz.asistente.domain.exception.PreguntaInvalidaException
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,circuitbreakers
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      show-components: always
+      group:
+        readiness:
+          include: readinessState,r2dbc,redis,kafka,corpus
+        liveness:
+          include: livenessState
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}
+  otlp:
+    tracing:
+      export:
+        enabled: ${OTEL_EXPORTER_OTLP_ENABLED:false}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  level:
+    root: INFO
+    com.vidacruz: INFO
+    org.apache.kafka: WARN

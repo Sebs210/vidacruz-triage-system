@@ -1,0 +1,52 @@
+{
+  "version": "2026-11",
+  "descripcion": "Corpus oficial de protocolos clínicos internos de VidaCruz. Cada sección es una unidad citable (protocolo + seccion).",
+  "protocolos": [
+    {
+      "id": "PROTO-001",
+      "titulo": "Crisis Hipertensiva, manejo inicial",
+      "secciones": [
+        {
+          "nombre": "Definición",
+          "contenido": "Presión arterial ≥ 180/120 mmHg. Si hay daño de órgano diana es emergencia hipertensiva; si no hay daño de órgano diana, es urgencia hipertensiva."
+        },
+        {
+          "nombre": "Medidas iniciales",
+          "contenido": "Reconfirmar la presión arterial tras 5 minutos de reposo. No reducir la presión más de un 25% en la primera hora. Vigilar signos de encefalopatía."
+        },
+        {
+          "nombre": "Contraindicaciones",
+          "contenido": "Nifedipino sublingual. Reducción intravenosa rápida de la presión sin monitorización en cuidados intensivos."
+        }
+      ]
+    },
+    {
+      "id": "PROTO-002",
+      "titulo": "Sepsis, identificación temprana (qSOFA)",
+      "secciones": [
+        {
+          "nombre": "Criterios",
+          "contenido": "Sospechar sepsis con 2 o más criterios qSOFA: frecuencia respiratoria ≥ 22 por minuto, alteración del estado mental, presión sistólica ≤ 100 mmHg."
+        },
+        {
+          "nombre": "Acciones iniciales",
+          "contenido": "Tomar lactato y hemocultivos antes del antibiótico. Administrar antibiótico de amplio espectro en la primera hora. Fluidoterapia con 30 ml/kg de cristaloides si hay hipotensión o lactato ≥ 4 mmol/L."
+        }
+      ]
+    },
+    {
+      "id": "PROTO-003",
+      "titulo": "Deshidratación pediátrica",
+      "secciones": [
+        {
+          "nombre": "Clasificación",
+          "contenido": "Leve: pérdida del 3-5% del peso corporal. Moderada: pérdida del 5-8%. Severa: pérdida mayor del 8% o alteración del estado mental."
+        },
+        {
+          "nombre": "Rehidratación",
+          "contenido": "Deshidratación leve o moderada sin vómito: solución de rehidratación oral 50 ml/kg en 4 horas. Deshidratación severa: vía intravenosa con bolo de 20 ml/kg."
+        }
+      ]
+    }
+  ]
+}
