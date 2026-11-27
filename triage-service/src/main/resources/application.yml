@@ -1,0 +1,113 @@
+spring:
+  application:
+    name: triage-service
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:triage}${DB_R2DBC_OPTIONS:}
+    username: ${DB_USER:triage}
+    password: ${DB_PASSWORD:triage}
+    pool:
+      initial-size: 4
+      max-size: 20
+      max-idle-time: 10m
+  flyway:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:triage}${DB_JDBC_OPTIONS:}
+    user: ${DB_USER:triage}
+    password: ${DB_PASSWORD:triage}
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: triage-service
+    # Azure Event Hubs / clústeres con SASL: definir KAFKA_SECURITY_PROTOCOL=SASL_SSL, KAFKA_SASL_MECHANISM=PLAIN y KAFKA_SASL_JAAS
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    properties:
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS:}
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8081}
+  shutdown: graceful
+
+triage:
+  sla:
+    # RN-02 (minutos). Sobreescribir con TRIAGE_SLA_* para probar el escalamiento sin esperar.
+    niveles:
+      CRITICO: ${TRIAGE_SLA_CRITICO:5m}
+      URGENTE: ${TRIAGE_SLA_URGENTE:10m}
+      URGENTE_2: ${TRIAGE_SLA_URGENTE_2:30m}
+      NO_URGENTE: ${TRIAGE_SLA_NO_URGENTE:60m}
+      NO_URGENTE_2: ${TRIAGE_SLA_NO_URGENTE_2:120m}
+  escalamiento:
+    intervalo: ${TRIAGE_ESCALAMIENTO_INTERVALO:30s}
+    tamano-lote: 100
+    habilitado: true
+  outbox:
+    topic-eventos: ${TRIAGE_TOPIC_EVENTOS:triaje.eventos}
+    intervalo: 1s
+    tamano-lote: 100
+    habilitado: true
+  seguridad:
+    # nombre:clave[,nombre2:clave2]. Sin valor por defecto: la clave llega por entorno/secret.
+    api-keys: ${TRIAGE_API_KEYS:}
+  alertas:
+    webhook-url: ${ALERTAS_WEBHOOK_URL:}
+    timeout: 3s
+    sala: ${TRIAGE_SALA:urgencias-principal}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      alertas-webhook:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        register-health-indicator: true
+  retry:
+    instances:
+      alertas-webhook:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,circuitbreakers
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      show-components: always
+      group:
+        readiness:
+          include: readinessState,r2dbc,kafka
+        liveness:
+          include: livenessState
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}
+  otlp:
+    tracing:
+      export:
+        enabled: ${OTEL_EXPORTER_OTLP_ENABLED:false}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  level:
+    root: INFO
+    com.vidacruz: INFO
+    org.apache.kafka: WARN

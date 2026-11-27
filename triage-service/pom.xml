@@ -40,6 +40,11 @@
             <scope>runtime</scope>
         </dependency>
         <!-- Flyway corre una sola vez en el arranque (JDBC), no participa del event loop -->
+        <!-- spring-jdbc solo para que Flyway construya su DataSource desde spring.flyway.url (no se crea pool JDBC) -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>

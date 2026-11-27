@@ -19,6 +19,7 @@ public interface ReporteOperacionUseCase {
      * @param esperaP95Min         percentil 95 de esa espera (minutos), null si nadie entró a consulta
      * @param esperaMaximaMin      espera máxima (minutos), null si nadie entró a consulta
      * @param escalados            pacientes de esa hora que fueron escalados
+     * @param rankingVolumen       posición de la hora por volumen de registros dentro del rango (1 = hora pico)
      */
     record FilaReporteOperacion(
             Instant hora,
@@ -28,6 +29,7 @@ public interface ReporteOperacionUseCase {
             Double esperaPromedioMin,
             Double esperaP95Min,
             Double esperaMaximaMin,
-            long escalados) {
+            long escalados,
+            long rankingVolumen) {
     }
 }
