@@ -1,0 +1,128 @@
+# VidaCruz – entorno local completo con un solo comando:
+#   cp .env.example .env   (y rellenar AZURE_OPENAI_*)
+#   docker compose up --build
+#
+# Servicios: PostgreSQL (pgvector), Kafka (KRaft), Redis, triage-service (8081), asistente-service (8082).
+# Perfil opcional "observabilidad": Jaeger (trazas OTLP) en http://localhost:16686 → docker compose --profile observabilidad up
+
+name: vidacruz
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/local/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      CLUSTER_ID: vidacruz-kraft-cluster-0001
+    ports:
+      - "29092:29092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  triage-service:
+    build:
+      context: .
+      dockerfile: triage-service/Dockerfile
+    image: vidacruz/triage-service:local
+    environment:
+      DB_HOST: postgres
+      DB_NAME: triage
+      DB_USER: triage
+      DB_PASSWORD: ${TRIAGE_DB_PASSWORD:-triage}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      TRIAGE_API_KEYS: ${TRIAGE_API_KEYS:-recepcion:dev-triage-key}
+      # SLA e intervalo acortados para ver el escalamiento en segundos (producción: valores RN-02 por defecto)
+      TRIAGE_ESCALAMIENTO_INTERVALO: ${TRIAGE_ESCALAMIENTO_INTERVALO:-10s}
+      TRIAGE_SLA_CRITICO: ${TRIAGE_SLA_CRITICO:-5m}
+      TRIAGE_SLA_URGENTE: ${TRIAGE_SLA_URGENTE:-10m}
+      TRIAGE_SLA_URGENTE_2: ${TRIAGE_SLA_URGENTE_2:-30m}
+      TRIAGE_SLA_NO_URGENTE: ${TRIAGE_SLA_NO_URGENTE:-60m}
+      TRIAGE_SLA_NO_URGENTE_2: ${TRIAGE_SLA_NO_URGENTE_2:-120m}
+      ALERTAS_WEBHOOK_URL: ${ALERTAS_WEBHOOK_URL:-}
+      OTEL_EXPORTER_OTLP_ENABLED: ${OTEL_EXPORTER_OTLP_ENABLED:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    restart: unless-stopped
+
+  asistente-service:
+    build:
+      context: .
+      dockerfile: asistente-service/Dockerfile
+    image: vidacruz/asistente-service:local
+    environment:
+      DB_HOST: postgres
+      DB_NAME: asistente
+      DB_USER: asistente
+      DB_PASSWORD: ${ASISTENTE_DB_PASSWORD:-asistente}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+      ASISTENTE_API_KEYS: ${ASISTENTE_API_KEYS:-medico:dev-asistente-key}
+      # Proveedor de IA: obligatorio, nunca con valor por defecto
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:?Define AZURE_OPENAI_API_KEY en .env}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:?Define AZURE_OPENAI_ENDPOINT en .env}
+      AZURE_OPENAI_CHAT_DEPLOYMENT: ${AZURE_OPENAI_CHAT_DEPLOYMENT:-gpt-4.1-mini}
+      AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT:-text-embedding-3-small}
+      OTEL_EXPORTER_OTLP_ENABLED: ${OTEL_EXPORTER_OTLP_ENABLED:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/jaeger:2.5.0
+    profiles: ["observabilidad"]
+    ports:
+      - "16686:16686"
+      - "4318:4318"
+
+volumes:
+  postgres-data:

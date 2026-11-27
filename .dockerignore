@@ -1,0 +1,11 @@
+target/
+**/target/
+.git/
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+docs/
+infra/k8s/
+infra/azure/
