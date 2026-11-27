@@ -1,0 +1,85 @@
+# Plantilla de Azure Container App (se rellena con envsubst desde deploy.sh)
+location: eastus
+name: ${NOMBRE}
+type: Microsoft.App/containerApps
+properties:
+  environmentId: ${ENV_ID}
+  configuration:
+    activeRevisionsMode: Single
+    ingress:
+      external: true
+      targetPort: 8081
+      transport: auto
+      allowInsecure: false
+    registries:
+      - server: ${ACR_SERVER}
+        username: ${ACR_USER}
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: ${ACR_PASS}
+      - name: db-password
+        value: ${PG_PASS}
+      - name: api-keys
+        value: ${TRIAGE_KEY}
+  template:
+    containers:
+      - name: triage-service
+        image: ${ACR_SERVER}/vidacruz/triage-service:${TAG}
+        resources:
+          cpu: 0.5
+          memory: 1.0Gi
+        env:
+          - name: SPRING_PROFILES_ACTIVE
+            value: json
+          - name: DB_HOST
+            value: ${PG_HOST}
+          - name: DB_NAME
+            value: triage
+          - name: DB_USER
+            value: ${PG_ADMIN}
+          - name: DB_PASSWORD
+            secretRef: db-password
+          - name: DB_R2DBC_OPTIONS
+            value: "?sslMode=require"
+          - name: DB_JDBC_OPTIONS
+            value: "?sslmode=require"
+          - name: KAFKA_BOOTSTRAP_SERVERS
+            value: kafka:9092
+          - name: TRIAGE_API_KEYS
+            secretRef: api-keys
+          - name: TRIAGE_ESCALAMIENTO_INTERVALO
+            value: 15s
+          - name: TRIAGE_SLA_CRITICO
+            value: 5m
+          - name: TRIAGE_SLA_URGENTE
+            value: 10m
+          - name: TRIAGE_SLA_URGENTE_2
+            value: 30m
+          - name: TRIAGE_SLA_NO_URGENTE
+            value: 60m
+          - name: TRIAGE_SLA_NO_URGENTE_2
+            value: 120m
+          - name: TRIAGE_SALA
+            value: urgencias-azure
+        probes:
+          - type: Startup
+            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            periodSeconds: 5
+            failureThreshold: 30
+          - type: Readiness
+            httpGet: { path: /actuator/health/readiness, port: 8081 }
+            periodSeconds: 10
+            failureThreshold: 3
+          - type: Liveness
+            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            periodSeconds: 15
+            failureThreshold: 3
+    scale:
+      minReplicas: 1
+      maxReplicas: 3
+      rules:
+        - name: http
+          http:
+            metadata:
+              concurrentRequests: "50"

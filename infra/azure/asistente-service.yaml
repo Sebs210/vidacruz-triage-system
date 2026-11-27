@@ -1,0 +1,83 @@
+# Plantilla de Azure Container App (se rellena con envsubst desde deploy.sh)
+location: eastus
+name: ${NOMBRE}
+type: Microsoft.App/containerApps
+properties:
+  environmentId: ${ENV_ID}
+  configuration:
+    activeRevisionsMode: Single
+    ingress:
+      external: true
+      targetPort: 8082
+      transport: auto
+      allowInsecure: false
+    registries:
+      - server: ${ACR_SERVER}
+        username: ${ACR_USER}
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: ${ACR_PASS}
+      - name: db-password
+        value: ${PG_PASS}
+      - name: api-keys
+        value: ${ASISTENTE_KEY}
+      - name: openai-key
+        value: ${OPENAI_KEY}
+  template:
+    containers:
+      - name: asistente-service
+        image: ${ACR_SERVER}/vidacruz/asistente-service:${TAG}
+        resources:
+          cpu: 0.5
+          memory: 1.0Gi
+        env:
+          - name: SPRING_PROFILES_ACTIVE
+            value: json
+          - name: DB_HOST
+            value: ${PG_HOST}
+          - name: DB_NAME
+            value: asistente
+          - name: DB_USER
+            value: ${PG_ADMIN}
+          - name: DB_PASSWORD
+            secretRef: db-password
+          - name: DB_R2DBC_OPTIONS
+            value: "?sslMode=require"
+          - name: DB_JDBC_OPTIONS
+            value: "?sslmode=require"
+          - name: KAFKA_BOOTSTRAP_SERVERS
+            value: kafka:9092
+          - name: REDIS_HOST
+            value: redis
+          - name: ASISTENTE_API_KEYS
+            secretRef: api-keys
+          - name: AZURE_OPENAI_API_KEY
+            secretRef: openai-key
+          - name: AZURE_OPENAI_ENDPOINT
+            value: ${OPENAI_ENDPOINT}
+          - name: AZURE_OPENAI_CHAT_DEPLOYMENT
+            value: gpt-4.1-mini
+          - name: AZURE_OPENAI_EMBEDDING_DEPLOYMENT
+            value: text-embedding-3-small
+        probes:
+          - type: Startup
+            httpGet: { path: /actuator/health/liveness, port: 8082 }
+            periodSeconds: 5
+            failureThreshold: 30
+          - type: Readiness
+            httpGet: { path: /actuator/health/readiness, port: 8082 }
+            periodSeconds: 10
+            failureThreshold: 3
+          - type: Liveness
+            httpGet: { path: /actuator/health/liveness, port: 8082 }
+            periodSeconds: 15
+            failureThreshold: 3
+    scale:
+      minReplicas: 1
+      maxReplicas: 3
+      rules:
+        - name: http
+          http:
+            metadata:
+              concurrentRequests: "50"

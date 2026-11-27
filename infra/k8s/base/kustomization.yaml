@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: vidacruz
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - triage-deployment.yaml
+  - triage-service.yaml
+  - asistente-deployment.yaml
+  - asistente-service.yaml
+  - ingress.yaml
+  - hpa.yaml
+
+# Los secrets NO se versionan: crear con `kubectl create secret generic vidacruz-secrets ...`
+# o con un SecretProviderClass (Azure Key Vault CSI driver). Ver infra/k8s/README.md.
+images:
+  - name: vidacruz/triage-service
+    newName: <ACR>.azurecr.io/vidacruz/triage-service
+    newTag: latest
+  - name: vidacruz/asistente-service
+    newName: <ACR>.azurecr.io/vidacruz/asistente-service
+    newTag: latest

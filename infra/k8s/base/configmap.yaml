@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vidacruz-config
+data:
+  # Infraestructura compartida (Azure Database for PostgreSQL, Event Hubs/Kafka, Azure Cache for Redis)
+  DB_HOST: "<pg-server>.postgres.database.azure.com"
+  DB_PORT: "5432"
+  DB_R2DBC_OPTIONS: "?sslMode=require"
+  DB_JDBC_OPTIONS: "?sslmode=require"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.vidacruz.svc.cluster.local:9092"
+  KAFKA_SECURITY_PROTOCOL: "PLAINTEXT"
+  REDIS_HOST: "redis.vidacruz.svc.cluster.local"
+  REDIS_PORT: "6379"
+  # Triage
+  TRIAGE_ESCALAMIENTO_INTERVALO: "30s"
+  TRIAGE_SLA_CRITICO: "5m"
+  TRIAGE_SLA_URGENTE: "10m"
+  TRIAGE_SLA_URGENTE_2: "30m"
+  TRIAGE_SLA_NO_URGENTE: "60m"
+  TRIAGE_SLA_NO_URGENTE_2: "120m"
+  TRIAGE_SALA: "urgencias-principal"
+  # Asistente
+  AZURE_OPENAI_ENDPOINT: "https://<recurso>.openai.azure.com"
+  AZURE_OPENAI_CHAT_DEPLOYMENT: "gpt-4.1-mini"
+  AZURE_OPENAI_EMBEDDING_DEPLOYMENT: "text-embedding-3-small"
+  # Observabilidad
+  SPRING_PROFILES_ACTIVE: "json"
+  OTEL_EXPORTER_OTLP_ENABLED: "false"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318/v1/traces"

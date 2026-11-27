@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: asistente-service
+  labels:
+    app.kubernetes.io/name: asistente-service
+    app.kubernetes.io/part-of: vidacruz-triage-system
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: asistente-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: asistente-service
+        app.kubernetes.io/part-of: vidacruz-triage-system
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8082"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: asistente-service
+          image: vidacruz/asistente-service:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8082
+          envFrom:
+            - configMapRef:
+                name: vidacruz-config
+          env:
+            - name: DB_NAME
+              value: asistente
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: ASISTENTE_DB_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: ASISTENTE_DB_PASSWORD } }
+            - name: ASISTENTE_API_KEYS
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: ASISTENTE_API_KEYS } }
+            - name: AZURE_OPENAI_API_KEY
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: AZURE_OPENAI_API_KEY } }
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: REDIS_PASSWORD, optional: true } }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            # incluye el indicador "corpus": no recibe tráfico hasta tener el corpus indexado
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
