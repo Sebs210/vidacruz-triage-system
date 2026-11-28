@@ -78,6 +78,10 @@ PID_A=$!
 
 # ---------------------------------------------------------------- PostgreSQL (en paralelo con los push)
 log "PostgreSQL Flexible Server $PG"
+# Un intento anterior puede haber dejado el servidor en estado Dropping: esperar a que desaparezca
+while [ "$(az postgres flexible-server show -n "$PG" -g "$RG" --query state -o tsv 2>/dev/null)" = "Dropping" ]; do
+  echo "  servidor anterior en estado Dropping, esperando..." >&2; sleep 15
+done
 if ! az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null; then
   creado=""
   for loc in $PG_LOCS; do
