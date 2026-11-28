@@ -86,8 +86,8 @@ if ! az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null; the
       if az postgres flexible-server create -n "$PG" -g "$RG" -l "$loc"            --tier Burstable --sku-name "$sku" --storage-size 32 --version 16            --admin-user "$PG_ADMIN" --admin-password "$PG_PASS"            --public-access 0.0.0.0 --yes -o none; then
         creado="$loc/$sku"; break 2
       fi
-      # Si la región está restringida no tiene sentido probar más SKUs en ella
-      az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null && { creado="$loc/$sku"; break 2; }
+      # Un intento fallido puede dejar el servidor en estado Dropping (nombre reservado): esperar a que desaparezca
+      while az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null; do sleep 15; done
     done
   done
   [ -n "$creado" ] || { echo "No fue posible crear PostgreSQL Flexible Server (regiones: $PG_LOCS; SKUs: $PG_SKUS)" >&2; exit 1; }
