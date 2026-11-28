@@ -60,8 +60,17 @@ ACR_PASS=$(az acr credential show -n "$ACR" -g "$RG" --query 'passwords[0].value
 
 log "Construyendo imágenes localmente y publicándolas en $ACR_SERVER (tag $TAG)"
 az acr login -n "$ACR" -o none
-docker build -q -f triage-service/Dockerfile -t "$ACR_SERVER/vidacruz/triage-service:$TAG" -t "$ACR_SERVER/vidacruz/triage-service:latest" . >/dev/null
-docker build -q -f asistente-service/Dockerfile -t "$ACR_SERVER/vidacruz/asistente-service:$TAG" -t "$ACR_SERVER/vidacruz/asistente-service:latest" . >/dev/null
+# Reintentos: la resolución DNS de Docker Hub puede fallar de forma transitoria
+construir() {
+  local svc=$1 intento
+  for intento in 1 2 3 4 5; do
+    docker build -q -f "$svc/Dockerfile" -t "$ACR_SERVER/vidacruz/$svc:$TAG" -t "$ACR_SERVER/vidacruz/$svc:latest" . >/dev/null && return 0
+    echo "  build de $svc falló (intento $intento), reintentando en 15s" >&2; sleep 15
+  done
+  return 1
+}
+construir triage-service
+construir asistente-service
 ( docker push -q "$ACR_SERVER/vidacruz/triage-service:$TAG" >/dev/null && docker push -q "$ACR_SERVER/vidacruz/triage-service:latest" >/dev/null ) &
 PID_T=$!
 ( docker push -q "$ACR_SERVER/vidacruz/asistente-service:$TAG" >/dev/null && docker push -q "$ACR_SERVER/vidacruz/asistente-service:latest" >/dev/null ) &
