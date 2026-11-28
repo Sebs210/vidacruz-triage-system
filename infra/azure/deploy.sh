@@ -140,9 +140,15 @@ wait $PID_T; wait $PID_A
 desplegar_app() {
   local nombre=$1 plantilla=$2
   log "Container App $nombre"
-  export NOMBRE="$nombre" ENV_ID ACR_SERVER ACR_USER ACR_PASS TAG PG_HOST PG_ADMIN PG_PASS TRIAGE_KEY ASISTENTE_KEY OPENAI_ENDPOINT OPENAI_KEY
+  # Sustitución de ${VAR} en bash puro (envsubst en Git Bash convierte valores que parecen rutas, p. ej. /subscriptions/...)
+  local NOMBRE="$nombre" contenido v
+  contenido=$(<"$plantilla")
+  for v in NOMBRE ENV_ID ACR_SERVER ACR_USER ACR_PASS TAG PG_HOST PG_ADMIN PG_PASS TRIAGE_KEY ASISTENTE_KEY OPENAI_ENDPOINT OPENAI_KEY; do
+    contenido=${contenido//"\${$v}"/${!v}}
+  done
   local yaml; yaml=$(mktemp)
-  envsubst < "$plantilla" > "$yaml"
+  printf '%s
+' "$contenido" > "$yaml"
   if az containerapp show -n "$nombre" -g "$RG" -o none 2>/dev/null; then
     az containerapp update -n "$nombre" -g "$RG" --yaml "$yaml" -o none
   else
