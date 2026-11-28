@@ -32,3 +32,6 @@ logs/
 
 # Scratch
 pp.tx
+
+# Material de entrega con credenciales (nunca al repo)
+entrega-*
