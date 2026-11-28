@@ -119,17 +119,20 @@ class EscalamientoIT extends IntegracionBase {
         await().pollDelay(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).untilAsserted(() ->
                 assertThat(consumidor.dePaciente(id)).filteredOn(m -> m.tipo().equals("paciente_escalado")).hasSize(1));
 
-        assertThat(espia.notificadas).filteredOn(a -> a.pacienteId().equals(UUID.fromString(id))).hasSize(1)
-                .first().satisfies(a -> {
-                    assertThat(a.minutosEsperando()).isEqualTo(6);
-                    assertThat(a.slaMinutos()).isEqualTo(5);
-                });
+        // La entrega de la alerta ocurre tras el commit del escalamiento (asíncrona): esperar a que llegue
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(espia.notificadas).filteredOn(a -> a.pacienteId().equals(UUID.fromString(id))).hasSize(1)
+                        .first().satisfies(a -> {
+                            assertThat(a.minutosEsperando()).isEqualTo(6);
+                            assertThat(a.slaMinutos()).isEqualTo(5);
+                        }));
 
         // RF-06: la alerta queda en la bandeja del equipo médico y se puede atender (idempotente)
-        List<Map> pendientes = client.get().uri("/triage/alertas/pendientes").header("X-API-Key", API_KEY).exchange()
-                .expectStatus().isOk().expectBodyList(Map.class).returnResult().getResponseBody();
-        Map alerta = pendientes.stream().filter(a -> a.get("pacienteId").equals(id)).findFirst().orElseThrow();
-        assertThat(alerta.get("estadoEntrega")).isEqualTo("ENTREGADA");
+        Map alerta = await().atMost(Duration.ofSeconds(10)).until(() -> {
+            List<Map> pendientes = client.get().uri("/triage/alertas/pendientes").header("X-API-Key", API_KEY).exchange()
+                    .expectStatus().isOk().expectBodyList(Map.class).returnResult().getResponseBody();
+            return pendientes.stream().filter(a -> a.get("pacienteId").equals(id)).findFirst().orElse(null);
+        }, a -> a != null && "ENTREGADA".equals(a.get("estadoEntrega")));
 
         client.post().uri("/triage/alertas/{id}/atender", alerta.get("id")).header("X-API-Key", API_KEY)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("atendidaPor", "dra.gomez"))
