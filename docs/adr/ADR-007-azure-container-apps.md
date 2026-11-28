@@ -25,7 +25,20 @@ AKS y Azure Container Apps (ACA), y una URL pública desplegada. La suscripción
   vista de Redis es una proyección reconstruible desde Kafka. En producción se sustituirían por **Azure Event Hubs
   (API Kafka)** y **Azure Cache for Redis** cambiando solo variables de entorno (`KAFKA_SECURITY_PROTOCOL`,
   `KAFKA_SASL_*`, `REDIS_SSL`), ya previstas en la configuración.
-- **Imágenes** construidas en la nube con `az acr build` (no requiere Docker local ni push de credenciales).
+- **Imágenes** construidas con Docker local y publicadas con `docker push` al ACR. La opción preferida era
+  `az acr build` (build en la nube), pero ACR Tasks no está habilitado en suscripciones de prueba.
+
+## Restricciones encontradas en la suscripción de prueba (y cómo se resolvieron)
+
+| Restricción | Efecto | Resolución |
+|---|---|---|
+| ACR Tasks no permitido | `az acr build` falla con `TasksOperationsNotAllowed` | Build local + push, con reintentos ante fallos DNS transitorios |
+| Flexible Server restringido en eastus, eastus2, westus2, southcentralus, westeurope | `The location is restricted for provisioning of flexible servers` | El script prueba una lista de regiones; se desplegó en **centralus** (B1ms) |
+| westus3 permite la región pero no ofrece SKUs Burstable | `SkuNotAvailable` | El script prueba varios SKUs por región y espera a que un servidor fallido termine de borrarse antes de reintentar |
+| Git Bash convierte variables que parecen rutas (`/subscriptions/...`) al invocar binarios nativos | `envsubst` producía un `environmentId` inválido | Sustitución de plantillas en bash puro |
+
+La base de datos queda en centralus y el resto en eastus: la latencia entre regiones (~20 ms) es aceptable para la
+demo y se evitaría en producción con una suscripción sin estas restricciones (misma región para todo).
 
 ## Alternativas consideradas
 
