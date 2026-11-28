@@ -21,7 +21,7 @@ RG="${RG:-rg-vidacruz}"
 LOC="${LOC:-eastus}"
 # PostgreSQL Flexible Server está restringido en varias regiones para suscripciones de prueba:
 # se intenta en orden hasta que una lo permita (PG_LOC fuerza una región concreta).
-PG_LOCS="${PG_LOC:-westus3 eastus2 centralus southcentralus westus2 northcentralus canadacentral northeurope westeurope brazilsouth}"
+PG_LOCS="${PG_LOC:-centralus westus3 eastus2 southcentralus westus2 northcentralus canadacentral northeurope westeurope brazilsouth}"
 PG_SKUS="${PG_SKU:-Standard_B1ms Standard_B2s Standard_B2ms}"
 OPENAI_NAME="${OPENAI_NAME:-vidacruz-openai}"
 TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}"
