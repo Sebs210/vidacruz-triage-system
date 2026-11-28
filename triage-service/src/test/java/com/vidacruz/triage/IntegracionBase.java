@@ -2,6 +2,7 @@ package com.vidacruz.triage;
 
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -11,6 +12,10 @@ import org.testcontainers.utility.DockerImageName;
 /**
  * Base de los tests de integración: PostgreSQL y Kafka reales en Testcontainers, compartidos por toda la JVM.
  * El reloj se fija con {@code RelojDePrueba} para probar el SLA sin esperar.
+ * <p>
+ * Cada clase cierra su contexto al terminar ({@code @DirtiesContext}): un contexto en caché mantendría vivos su
+ * monitor de SLA y su relé del outbox, que seguirían actuando sobre la base compartida con un reloj ajeno
+ * (p. ej. el reporte fija el reloj en 2030 y escalaría los pacientes de los demás tests).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "triage.seguridad.api-keys=tests:clave-de-prueba,otro:otra-clave",
@@ -25,6 +30,7 @@ import org.testcontainers.utility.DockerImageName;
         "logging.level.org.testcontainers=WARN"
 })
 @AutoConfigureObservability
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public abstract class IntegracionBase {
 
     public static final String API_KEY = "clave-de-prueba";
