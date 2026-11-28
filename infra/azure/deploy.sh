@@ -29,7 +29,7 @@ TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}"
 SUB_ID=$(az account show --query id -o tsv)
 SUFIJO=$(echo "$SUB_ID" | tr -d '-' | cut -c1-6)
 ACR="vidacruzacr${SUFIJO}"
-PG="vidacruz-pg-${SUFIJO}"
+PG="${PG_NAME:-vidacruz-pg-${SUFIJO}}"
 ENV_NAME="vidacruz-env"
 PG_ADMIN="vidacruz"
 
@@ -44,7 +44,7 @@ az extension add --name containerapp --upgrade >/dev/null 2>&1 || true
 secreto_existente() { az containerapp secret show -n "$1" -g "$RG" --secret-name "$2" --query value -o tsv 2>/dev/null || true; }
 aleatorio() { openssl rand -hex 24; }
 
-PG_PASS=$(secreto_existente triage-service db-password); PG_PASS=${PG_PASS:-$(aleatorio)}
+PG_PASS=${PG_PASSWORD:-$(secreto_existente triage-service db-password)}; PG_PASS=${PG_PASS:-$(aleatorio)}
 TRIAGE_KEY=$(secreto_existente triage-service api-keys); TRIAGE_KEY=${TRIAGE_KEY:-recepcion:$(aleatorio)}
 ASISTENTE_KEY=$(secreto_existente asistente-service api-keys); ASISTENTE_KEY=${ASISTENTE_KEY:-medico:$(aleatorio)}
 
