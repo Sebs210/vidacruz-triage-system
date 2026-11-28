@@ -59,8 +59,9 @@ ACR_USER=$(az acr credential show -n "$ACR" -g "$RG" --query username -o tsv)
 ACR_PASS=$(az acr credential show -n "$ACR" -g "$RG" --query 'passwords[0].value' -o tsv)
 
 log "Construyendo imágenes localmente y publicándolas en $ACR_SERVER (tag $TAG)"
-az acr login -n "$ACR" -o none
-# Reintentos: la resolución DNS de Docker Hub puede fallar de forma transitoria
+# Reintentos: la resolución DNS (Docker Hub, ACR) puede fallar de forma transitoria
+reintentar() { local i; for i in 1 2 3 4 5; do "$@" && return 0; echo "  fallo en '$1' (intento $i), reintentando en 15s" >&2; sleep 15; done; return 1; }
+reintentar az acr login -n "$ACR" -o none
 construir() {
   local svc=$1 intento
   for intento in 1 2 3 4 5; do
@@ -71,9 +72,9 @@ construir() {
 }
 construir triage-service
 construir asistente-service
-( docker push -q "$ACR_SERVER/vidacruz/triage-service:$TAG" >/dev/null && docker push -q "$ACR_SERVER/vidacruz/triage-service:latest" >/dev/null ) &
+( reintentar docker push -q "$ACR_SERVER/vidacruz/triage-service:$TAG" >/dev/null && reintentar docker push -q "$ACR_SERVER/vidacruz/triage-service:latest" >/dev/null ) &
 PID_T=$!
-( docker push -q "$ACR_SERVER/vidacruz/asistente-service:$TAG" >/dev/null && docker push -q "$ACR_SERVER/vidacruz/asistente-service:latest" >/dev/null ) &
+( reintentar docker push -q "$ACR_SERVER/vidacruz/asistente-service:$TAG" >/dev/null && reintentar docker push -q "$ACR_SERVER/vidacruz/asistente-service:latest" >/dev/null ) &
 PID_A=$!
 
 # ---------------------------------------------------------------- PostgreSQL (en paralelo con los push)
