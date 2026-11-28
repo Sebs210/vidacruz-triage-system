@@ -19,8 +19,9 @@ set -euo pipefail
 
 RG="${RG:-rg-vidacruz}"
 LOC="${LOC:-eastus}"
-# PostgreSQL Flexible Server no está disponible en todas las regiones para suscripciones de prueba
-PG_LOC="${PG_LOC:-eastus2}"
+# PostgreSQL Flexible Server está restringido en varias regiones para suscripciones de prueba:
+# se intenta en orden hasta que una lo permita (PG_LOC fuerza una región concreta).
+PG_LOCS="${PG_LOC:-eastus2 westus3 centralus southcentralus westus2 northcentralus canadacentral northeurope westeurope brazilsouth}"
 OPENAI_NAME="${OPENAI_NAME:-vidacruz-openai}"
 TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}"
 
@@ -66,12 +67,17 @@ PID_T=$!
 PID_A=$!
 
 # ---------------------------------------------------------------- PostgreSQL (en paralelo con los push)
-log "PostgreSQL Flexible Server $PG ($PG_LOC)"
+log "PostgreSQL Flexible Server $PG"
 if ! az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null; then
-  az postgres flexible-server create -n "$PG" -g "$RG" -l "$PG_LOC" \
-    --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 \
-    --admin-user "$PG_ADMIN" --admin-password "$PG_PASS" \
-    --public-access 0.0.0.0 --yes -o none
+  creado=""
+  for loc in $PG_LOCS; do
+    log "  intentando región $loc"
+    if az postgres flexible-server create -n "$PG" -g "$RG" -l "$loc"         --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16         --admin-user "$PG_ADMIN" --admin-password "$PG_PASS"         --public-access 0.0.0.0 --yes -o none; then
+      creado="$loc"; break
+    fi
+  done
+  [ -n "$creado" ] || { echo "No fue posible crear PostgreSQL Flexible Server en ninguna región de: $PG_LOCS" >&2; exit 1; }
+  log "  PostgreSQL creado en $creado"
 fi
 az postgres flexible-server parameter set -g "$RG" -s "$PG" -n azure.extensions -v VECTOR -o none
 for db in triage asistente; do

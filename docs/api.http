@@ -1,0 +1,134 @@
+# Colección de peticiones (VS Code REST Client / IntelliJ HTTP Client).
+# Ajustar las variables según el entorno (local o Azure).
+
+@triage = http://localhost:8081
+@asistente = http://localhost:8082
+@triageKey = dev-triage-key
+@asistenteKey = dev-asistente-key
+
+### Health
+GET {{triage}}/actuator/health/readiness
+
+###
+GET {{asistente}}/actuator/health/readiness
+
+### RF-01 — E1 Dolor torácico → CRITICO (SLA 5 min)
+# @name e1
+POST {{triage}}/triage/pacientes
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"Juan Pérez","edad":58,"frecuenciaCardiaca":130,"presionSistolica":180,"presionDiastolica":110,"spo2":97,"temperatura":36.8,"dolor":8,"gcs":15,"quejaPrincipal":"Dolor torácico"}
+
+### RF-01 — E2 Dificultad para respirar → URGENTE
+POST {{triage}}/triage/pacientes
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"María López","edad":45,"frecuenciaCardiaca":95,"presionSistolica":150,"presionDiastolica":95,"spo2":91,"temperatura":37.0,"dolor":4,"gcs":15,"quejaPrincipal":"Dificultad para respirar"}
+
+### RF-01 — E3 Fiebre → URGENTE_2
+POST {{triage}}/triage/pacientes
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"Carlos Ruiz","edad":30,"frecuenciaCardiaca":88,"presionSistolica":130,"presionDiastolica":85,"spo2":98,"temperatura":38.2,"dolor":6,"gcs":15,"quejaPrincipal":"Fiebre"}
+
+### RF-01 — E4 Herida por cortar → NO_URGENTE
+POST {{triage}}/triage/pacientes
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"Lucía Fernández","edad":27,"frecuenciaCardiaca":72,"presionSistolica":120,"presionDiastolica":80,"spo2":99,"temperatura":36.5,"dolor":2,"gcs":15,"quejaPrincipal":"Herida por cortar"}
+
+### RF-01 — E5 Renovación de recetario → NO_URGENTE_2
+POST {{triage}}/triage/pacientes
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"Pedro Gómez","edad":66,"frecuenciaCardiaca":70,"presionSistolica":115,"presionDiastolica":75,"spo2":99,"temperatura":36.4,"dolor":0,"gcs":15,"quejaPrincipal":"Renovación de recetario"}
+
+### RF-01 — E6 Inconsciente → CRITICO
+POST {{triage}}/triage/pacientes
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"Ana Torres","edad":52,"frecuenciaCardiaca":35,"presionSistolica":80,"presionDiastolica":50,"spo2":85,"temperatura":35.9,"dolor":0,"gcs":6,"quejaPrincipal":"Inconsciente"}
+
+### RF-01 — valores fuera de rango → 400 con campos
+POST {{triage}}/triage/pacientes
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"X","edad":200,"frecuenciaCardiaca":10,"presionSistolica":100,"presionDiastolica":120,"spo2":50,"temperatura":36.4,"dolor":0,"gcs":15,"quejaPrincipal":"x"}
+
+### RF-02 — consultar paciente (flags, tiempo en estado, auditoría)
+GET {{triage}}/triage/pacientes/{{e1.response.body.id}}
+X-API-Key: {{triageKey}}
+
+### RF-02 — REGISTRADO → EN_CONSULTA
+PATCH {{triage}}/triage/pacientes/{{e1.response.body.id}}/estado
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"estado":"EN_CONSULTA"}
+
+### RF-02 — EN_CONSULTA → ALTA
+PATCH {{triage}}/triage/pacientes/{{e1.response.body.id}}/estado
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"estado":"ALTA"}
+
+### RF-02 — ALTA → EN_CONSULTA → 409
+PATCH {{triage}}/triage/pacientes/{{e1.response.body.id}}/estado
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"estado":"EN_CONSULTA"}
+
+### RF-06 — alertas pendientes del equipo médico
+GET {{triage}}/triage/alertas/pendientes
+X-API-Key: {{triageKey}}
+
+### RF-06 — acuse de una alerta
+POST {{triage}}/triage/alertas/00000000-0000-0000-0000-000000000000/atender
+X-API-Key: {{triageKey}}
+Content-Type: application/json
+
+{"atendidaPor":"dra.gomez"}
+
+### RF-05 — reporte de operación por hora
+GET {{triage}}/triage/reportes/operacion?desde=2026-11-27T00:00:00Z&hasta=2026-11-29T00:00:00Z
+X-API-Key: {{triageKey}}
+
+### RF-04 A — consulta 1: crisis hipertensiva (PROTO-001)
+POST {{asistente}}/asistente/consulta
+X-API-Key: {{asistenteKey}}
+Content-Type: application/json
+
+{"pregunta":"¿Cuáles son las medidas iniciales ante una crisis hipertensiva?"}
+
+### RF-04 A — consulta 2: antibiótico en sepsis (PROTO-002)
+POST {{asistente}}/asistente/consulta
+X-API-Key: {{asistenteKey}}
+Content-Type: application/json
+
+{"pregunta":"¿Cuándo se administra el primer antibiótico en sepsis?"}
+
+### RF-04 A — consulta 3: diabetes tipo 2 → sin protocolo disponible
+POST {{asistente}}/asistente/consulta
+X-API-Key: {{asistenteKey}}
+Content-Type: application/json
+
+{"pregunta":"¿Cuál es el tratamiento de primera línea para la diabetes tipo 2?"}
+
+### RF-04 B — estado de la urgencia (desde Kafka → Redis)
+GET {{asistente}}/asistente/estado-urgencias
+X-API-Key: {{asistenteKey}}
+
+### Métricas
+GET {{triage}}/actuator/prometheus
+
+###
+GET {{asistente}}/actuator/prometheus
