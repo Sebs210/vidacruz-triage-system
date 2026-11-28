@@ -9,7 +9,7 @@ y ofrece un asistente de protocolos con IA generativa que **nunca inventa conten
 | Stack | Java 21 · Spring Boot 3.5 · Spring WebFlux · Project Reactor · R2DBC/PostgreSQL · Kafka (reactor-kafka) · Redis · Spring AI + Azure OpenAI · pgvector · Resilience4j · Micrometer/OpenTelemetry · Testcontainers |
 | Servicios | `triage-service` (:8081) · `asistente-service` (:8082) |
 | Despliegue | Docker Compose (local) · Azure Container Apps (producción de referencia) · manifests Kubernetes para AKS |
-| **URL en Azure** | triage: `https://triage-service.<DOMINIO_ACA>` · asistente: `https://asistente-service.<DOMINIO_ACA>` (ver [Despliegue en Azure](#despliegue-en-azure)) |
+| **URL en Azure** | triage: [https://triage-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io](https://triage-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/health/readiness) · asistente: [https://asistente-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io](https://asistente-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/health/readiness) — las API keys se entregan por canal privado al evaluador (ver [Despliegue en Azure](#despliegue-en-azure)) |
 
 ---
 
@@ -217,8 +217,16 @@ El script imprime las URLs públicas y las API keys generadas (guardadas como se
 
 | Servicio | URL |
 |---|---|
-| triage-service | `https://triage-service.<DOMINIO_ACA>` |
-| asistente-service | `https://asistente-service.<DOMINIO_ACA>` |
+| triage-service | https://triage-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io |
+| asistente-service | https://asistente-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io |
+| Health | [https://triage-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/health/readiness](https://triage-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/health/readiness) · [https://asistente-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/health/readiness](https://asistente-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/health/readiness) |
+| Métricas | `https://triage-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/prometheus` · `https://asistente-service.icyrock-3e6ba5d8.eastus.azurecontainerapps.io/actuator/prometheus` |
+
+Las API keys (header `X-API-Key`) de la instancia desplegada no se publican en el repositorio; se envían al evaluador junto con la entrega.
+Para probar: reemplazar `localhost:8081`/`localhost:8082` por las URLs anteriores en el [recorrido por la API](#recorrido-rápido-por-la-api) o en [`docs/api.http`](docs/api.http).
+
+Recursos creados por el script en el grupo `rg-vidacruz`: ACR, PostgreSQL Flexible Server B1ms (centralus, extensión `VECTOR`), Azure OpenAI (eastus),
+entorno de Container Apps con Log Analytics, apps internas `kafka` y `redis`, y las dos apps públicas con probes y escalado 1–3 réplicas.
 
 Manifests Kubernetes para AKS (Deployment, Service, probes, HPA, Ingress, ConfigMap) en
 [`infra/k8s/base`](infra/k8s/base) con instrucciones en [`infra/k8s/README.md`](infra/k8s/README.md).
