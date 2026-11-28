@@ -2,12 +2,13 @@
 # =====================================================================================
 # Despliegue idempotente de VidaCruz en Azure Container Apps (ADR-007).
 #
-#   infra/azure/deploy.sh            # crea/actualiza todo y publica imágenes con el tag actual de git
+#   infra/azure/deploy.sh            # crea/actualiza todo y publica imágenes con el commit actual como tag
 #   TAG=v1 infra/azure/deploy.sh     # tag de imagen explícito
 #
-# Requisitos: az CLI con sesión iniciada (az login) y la extensión containerapp (se instala sola).
+# Requisitos: az CLI con sesión iniciada (az login), Docker y la extensión containerapp (se instala sola).
 # Recursos (todos en $RG):
-#   - ACR (build en la nube con `az acr build`, sin docker local)
+#   - ACR: imágenes construidas con Docker local y publicadas con push
+#     (ACR Tasks / `az acr build` no está disponible en suscripciones de prueba)
 #   - Azure Database for PostgreSQL Flexible Server B1ms con extensión VECTOR y dos bases (triage, asistente)
 #   - Azure OpenAI (ya existente: vidacruz-openai) → se lee la key, nunca se escribe en disco
 #   - Entorno de Container Apps + Log Analytics
@@ -18,6 +19,8 @@ set -euo pipefail
 
 RG="${RG:-rg-vidacruz}"
 LOC="${LOC:-eastus}"
+# PostgreSQL Flexible Server no está disponible en todas las regiones para suscripciones de prueba
+PG_LOC="${PG_LOC:-eastus2}"
 OPENAI_NAME="${OPENAI_NAME:-vidacruz-openai}"
 TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}"
 
@@ -31,7 +34,7 @@ PG_ADMIN="vidacruz"
 cd "$(dirname "$0")/../.."
 log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
-az config set extension.use_dynamic_install=yes_without_prompt core.only_show_errors=true >/dev/null
+az config set extension.use_dynamic_install=yes_without_prompt core.only_show_errors=true >/dev/null 2>&1 || true
 az extension add --name containerapp --upgrade >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- credenciales (idempotentes)
@@ -53,16 +56,19 @@ ACR_SERVER=$(az acr show -n "$ACR" -g "$RG" --query loginServer -o tsv)
 ACR_USER=$(az acr credential show -n "$ACR" -g "$RG" --query username -o tsv)
 ACR_PASS=$(az acr credential show -n "$ACR" -g "$RG" --query 'passwords[0].value' -o tsv)
 
-log "Construyendo imágenes en ACR (tag $TAG)"
-az acr build -r "$ACR" -t "vidacruz/triage-service:$TAG" -t vidacruz/triage-service:latest -f triage-service/Dockerfile . -o none &
+log "Construyendo imágenes localmente y publicándolas en $ACR_SERVER (tag $TAG)"
+az acr login -n "$ACR" -o none
+docker build -q -f triage-service/Dockerfile -t "$ACR_SERVER/vidacruz/triage-service:$TAG" -t "$ACR_SERVER/vidacruz/triage-service:latest" . >/dev/null
+docker build -q -f asistente-service/Dockerfile -t "$ACR_SERVER/vidacruz/asistente-service:$TAG" -t "$ACR_SERVER/vidacruz/asistente-service:latest" . >/dev/null
+( docker push -q "$ACR_SERVER/vidacruz/triage-service:$TAG" >/dev/null && docker push -q "$ACR_SERVER/vidacruz/triage-service:latest" >/dev/null ) &
 PID_T=$!
-az acr build -r "$ACR" -t "vidacruz/asistente-service:$TAG" -t vidacruz/asistente-service:latest -f asistente-service/Dockerfile . -o none &
+( docker push -q "$ACR_SERVER/vidacruz/asistente-service:$TAG" >/dev/null && docker push -q "$ACR_SERVER/vidacruz/asistente-service:latest" >/dev/null ) &
 PID_A=$!
 
-# ---------------------------------------------------------------- PostgreSQL (en paralelo con los builds)
-log "PostgreSQL Flexible Server $PG"
+# ---------------------------------------------------------------- PostgreSQL (en paralelo con los push)
+log "PostgreSQL Flexible Server $PG ($PG_LOC)"
 if ! az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null; then
-  az postgres flexible-server create -n "$PG" -g "$RG" -l "$LOC" \
+  az postgres flexible-server create -n "$PG" -g "$RG" -l "$PG_LOC" \
     --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 \
     --admin-user "$PG_ADMIN" --admin-password "$PG_PASS" \
     --public-access 0.0.0.0 --yes -o none
@@ -103,7 +109,7 @@ az containerapp show -n redis -g "$RG" -o none 2>/dev/null || az containerapp cr
   --min-replicas 1 --max-replicas 1 --cpu 0.25 --memory 0.5Gi -o none \
   --command redis-server --args "--save" "" "--appendonly" "no"
 
-log "Esperando builds de imágenes"
+log "Esperando push de imágenes"
 wait $PID_T; wait $PID_A
 
 # ---------------------------------------------------------------- servicios
