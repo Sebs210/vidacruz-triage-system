@@ -132,7 +132,6 @@ log "Redis (ingress TCP interno)"
 az containerapp show -n redis -g "$RG" -o none 2>/dev/null || az containerapp create -n redis -g "$RG" --environment "$ENV_NAME" \
   --image redis:7-alpine --ingress internal --transport tcp --target-port 6379 --exposed-port 6379 \
   --min-replicas 1 --max-replicas 1 --cpu 0.25 --memory 0.5Gi -o none \
-  --command redis-server --args "--save" "" "--appendonly" "no"
 
 log "Esperando push de imágenes"
 wait $PID_T; wait $PID_A
