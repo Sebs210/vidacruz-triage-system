@@ -21,7 +21,8 @@ RG="${RG:-rg-vidacruz}"
 LOC="${LOC:-eastus}"
 # PostgreSQL Flexible Server está restringido en varias regiones para suscripciones de prueba:
 # se intenta en orden hasta que una lo permita (PG_LOC fuerza una región concreta).
-PG_LOCS="${PG_LOC:-eastus2 westus3 centralus southcentralus westus2 northcentralus canadacentral northeurope westeurope brazilsouth}"
+PG_LOCS="${PG_LOC:-westus3 eastus2 centralus southcentralus westus2 northcentralus canadacentral northeurope westeurope brazilsouth}"
+PG_SKUS="${PG_SKU:-Standard_B1ms Standard_B2s Standard_B2ms}"
 OPENAI_NAME="${OPENAI_NAME:-vidacruz-openai}"
 TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}"
 
@@ -71,12 +72,16 @@ log "PostgreSQL Flexible Server $PG"
 if ! az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null; then
   creado=""
   for loc in $PG_LOCS; do
-    log "  intentando región $loc"
-    if az postgres flexible-server create -n "$PG" -g "$RG" -l "$loc"         --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16         --admin-user "$PG_ADMIN" --admin-password "$PG_PASS"         --public-access 0.0.0.0 --yes -o none; then
-      creado="$loc"; break
-    fi
+    for sku in $PG_SKUS; do
+      log "  intentando región $loc con SKU $sku"
+      if az postgres flexible-server create -n "$PG" -g "$RG" -l "$loc"            --tier Burstable --sku-name "$sku" --storage-size 32 --version 16            --admin-user "$PG_ADMIN" --admin-password "$PG_PASS"            --public-access 0.0.0.0 --yes -o none; then
+        creado="$loc/$sku"; break 2
+      fi
+      # Si la región está restringida no tiene sentido probar más SKUs en ella
+      az postgres flexible-server show -n "$PG" -g "$RG" -o none 2>/dev/null && { creado="$loc/$sku"; break 2; }
+    done
   done
-  [ -n "$creado" ] || { echo "No fue posible crear PostgreSQL Flexible Server en ninguna región de: $PG_LOCS" >&2; exit 1; }
+  [ -n "$creado" ] || { echo "No fue posible crear PostgreSQL Flexible Server (regiones: $PG_LOCS; SKUs: $PG_SKUS)" >&2; exit 1; }
   log "  PostgreSQL creado en $creado"
 fi
 az postgres flexible-server parameter set -g "$RG" -s "$PG" -n azure.extensions -v VECTOR -o none
